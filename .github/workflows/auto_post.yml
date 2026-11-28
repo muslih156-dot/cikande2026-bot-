@@ -1,0 +1,49 @@
+name: Auto Post Berita Cikande
+
+on:
+  schedule:
+    - cron: "0 1,6,12 * * *" # 08:00, 13:00, 19:00 WIB (UTC+7)
+  workflow_dispatch: # Bisa dijalankan manual kapan saja
+
+permissions:
+  contents: write
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate berita & gambar
+        run: python src/generate.py
+
+      - name: Commit & push gambar agar URL publik aktif
+        run: |
+          git config user.name "cikande2026-bot"
+          git config user.email "bot@cikande2026.local"
+          git add output/
+          git diff --staged --quiet || (git commit -m "chore: generate image" && git push)
+
+      - name: Publish ke Instagram
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          AUTO_POST: "true"
+        run: python src/publish.py
+
+      - name: Simpan state.json terbaru
+        run: |
+          git add data/state.json output/
+          git diff --staged --quiet || (git commit -m "chore: update posted state" && git push)
